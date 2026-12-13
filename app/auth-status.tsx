@@ -44,6 +44,11 @@ export async function AuthStatus() {
   return (
     <div className="flex items-center gap-3 text-sm">
       {profile && <span className="text-white/80">{profile.nickname}</span>}
+      {profile && (
+        <Link href="/me" className="text-point">
+          내 서재
+        </Link>
+      )}
       <form action={signOut}>
         <button type="submit" className="text-point">
           로그아웃

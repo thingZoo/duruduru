@@ -1,0 +1,110 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { CollectionTextForm } from "../../collection-text-form";
+import { DeleteCollectionButton, WorkCheckboxes } from "./work-checkboxes";
+
+// 컬렉션 고치기: 제목·소개, 작품 담기·빼기, 지우기 (S10). 주인만.
+export default function EditCollectionPage({ params }: PageProps<"/me/collections/[id]/edit">) {
+  return (
+    <main className="mx-auto w-full max-w-md flex-1 p-6">
+      <Link href="/me" className="text-sm text-point">← 내 서재</Link>
+      <Suspense fallback={<p className="mt-4 text-sm text-white/60">불러오는 중…</p>}>
+        {params.then(({ id }) => <EditCollection id={id} />)}
+      </Suspense>
+    </main>
+  );
+}
+
+type CollectionRow = {
+  id: number;
+  owner_id: string;
+  title: string;
+  description: string | null;
+  is_public: boolean;
+  collection_works: { work_id: number; added_at: string; works: { title: string; kind: string } | null }[];
+};
+
+async function EditCollection({ id }: { id: string }) {
+  await connection();
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) redirect("/login");
+
+  const collection = /^\d+$/.test(id)
+    ? (
+        await supabase
+          .from("collections")
+          .select(
+            "id, owner_id, title, description, is_public, collection_works(work_id, added_at, works(title, kind))",
+          )
+          .eq("id", id)
+          .maybeSingle()
+          .overrideTypes<CollectionRow, { merge: false }>()
+      ).data
+    : null;
+
+  // 없는 번호, 남의 비공개 컬렉션(권한으로 안 보임), 남의 공개 컬렉션 모두 고칠 수 없다
+  if (!collection || collection.owner_id !== userId) {
+    return (
+      <div className="mt-6">
+        <h1 className="text-xl font-semibold">고칠 수 없는 컬렉션이에요</h1>
+        <p className="mt-2 text-sm text-white/60">내가 만든 컬렉션만 고칠 수 있어요.</p>
+      </div>
+    );
+  }
+
+  const added = [...collection.collection_works].sort((a, b) =>
+    a.added_at.localeCompare(b.added_at),
+  );
+  const { data: works } = await supabase
+    .from("works")
+    .select("id, title, kind")
+    .order("title")
+    .order("kind");
+
+  return (
+    <>
+      <div className="mt-4 mb-4 flex items-center gap-2">
+        <h1 className="text-xl font-semibold">컬렉션 고치기</h1>
+        <span className="rounded border border-white/20 px-2 py-0.5 text-xs">
+          {collection.is_public ? "공개" : "비공개"}
+        </span>
+      </div>
+
+      <CollectionTextForm
+        key={`${collection.title}|${collection.description ?? ""}`}
+        collectionId={collection.id}
+        title={collection.title}
+        description={collection.description ?? ""}
+      />
+
+      <h2 className="mt-8 mb-2 text-sm font-semibold">담은 작품 ({added.length}개)</h2>
+      {added.length === 0 ? (
+        <p className="text-sm text-white/60">작품을 1개 이상 담아야 공유할 수 있어요</p>
+      ) : (
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          {added.map((cw) => (
+            <li key={cw.work_id}>
+              {cw.works?.title} <span className="text-white/50">({cw.works?.kind})</span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <h2 className="mt-8 mb-2 text-sm font-semibold">작품 담기·빼기</h2>
+      <WorkCheckboxes
+        collectionId={collection.id}
+        works={works ?? []}
+        addedIds={added.map((cw) => cw.work_id)}
+      />
+
+      <div className="mt-10">
+        <DeleteCollectionButton collectionId={collection.id} />
+      </div>
+    </>
+  );
+}

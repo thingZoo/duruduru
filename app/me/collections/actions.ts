@@ -1,0 +1,117 @@
+"use server";
+
+import { randomInt } from "node:crypto";
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { checkCollectionText, type CollectionFormState } from "./rules";
+
+// 로그인한 사람 확인. 안 했으면 로그인 화면으로
+async function requireUser() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) redirect("/login");
+  return { supabase, userId };
+}
+
+// 바뀌지 않는 짧은 주소 코드: 소문자·숫자 6자 (예: k3x9ab, D-07)
+const CODE_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
+function makeShortCode() {
+  return Array.from({ length: 6 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
+}
+
+function readText(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? "").trim(),
+    description: String(formData.get("description") ?? "").trim(),
+  };
+}
+
+// [만들기]: 처음엔 비공개. 만들면 편집 화면으로 간다.
+export async function createCollection(
+  _prev: CollectionFormState,
+  formData: FormData,
+): Promise<CollectionFormState> {
+  const { title, description } = readText(formData);
+  const problem = checkCollectionText(title, description);
+  if (problem) return { error: problem, title, description };
+
+  const { supabase, userId } = await requireUser();
+
+  // 짧은 주소가 우연히 겹치면 새 코드로 다시 시도한다
+  let newId: number | null = null;
+  for (let attempt = 0; attempt < 5 && newId === null; attempt++) {
+    const { data, error } = await supabase
+      .from("collections")
+      .insert({
+        owner_id: userId,
+        short_code: makeShortCode(),
+        title,
+        description: description || null,
+      })
+      .select("id")
+      .single();
+    if (data) newId = data.id;
+    else if (error?.code !== "23505") break;
+  }
+  if (newId === null) {
+    return { error: "만들지 못했어요. 잠시 후 다시 시도해 주세요.", title, description };
+  }
+  redirect(`/me/collections/${newId}/edit`);
+}
+
+// 제목·소개 고치기
+export async function updateCollection(
+  _prev: CollectionFormState,
+  formData: FormData,
+): Promise<CollectionFormState> {
+  const id = String(formData.get("collectionId") ?? "");
+  const { title, description } = readText(formData);
+  const problem = checkCollectionText(title, description);
+  if (problem) return { error: problem, title, description };
+  if (!/^\d+$/.test(id)) return { error: "잘못된 요청이에요.", title, description };
+
+  const { supabase, userId } = await requireUser();
+  const { data, error } = await supabase
+    .from("collections")
+    .update({ title, description: description || null })
+    .eq("id", id)
+    .eq("owner_id", userId)
+    .select("id");
+  if (error || !data?.length) {
+    return { error: "저장하지 못했어요. 잠시 후 다시 시도해 주세요.", title, description };
+  }
+  refresh();
+  return { error: null, title, description, saved: true };
+}
+
+// 체크 상자: 작품 담기(checked) / 빼기. 같은 작품은 두 번 담기지 않는다.
+export async function setWorkInCollection(collectionId: number, workId: number, checked: boolean) {
+  const { supabase } = await requireUser();
+  // 주인이 아니면 DB 권한(RLS)이 막는다
+  const { error } = checked
+    ? await supabase.from("collection_works").insert({ collection_id: collectionId, work_id: workId })
+    : await supabase
+        .from("collection_works")
+        .delete()
+        .eq("collection_id", collectionId)
+        .eq("work_id", workId);
+  // 이미 담겨 있는 작품(23505)은 성공으로 본다
+  if (error && error.code !== "23505") return { error: "저장하지 못했어요. 다시 시도해 주세요." };
+  refresh();
+  return { error: null };
+}
+
+// [컬렉션 지우기]: 지우고 내 서재로
+export async function deleteCollection(collectionId: number) {
+  const { supabase, userId } = await requireUser();
+  const { data, error } = await supabase
+    .from("collections")
+    .delete()
+    .eq("id", collectionId)
+    .eq("owner_id", userId)
+    .select("id");
+  if (error || !data?.length) return { error: "지우지 못했어요. 다시 시도해 주세요." };
+  redirect("/me");
+}
