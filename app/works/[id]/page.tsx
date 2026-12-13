@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { StatusButtons } from "./status-buttons";
 
 // 작품 페이지: 작품 정보와 연재처별 완결 여부·총 회차·최신화 (S5)
 // 로그인 없이도 볼 수 있다 (D-01). 총 금액은 보여 주지 않는다 (D-11).
@@ -70,6 +71,9 @@ async function WorkDetail({ id }: { id: string }) {
       </p>
       <p className="mt-1 text-sm text-white/60">{authorText(work.work_authors)}</p>
 
+      <h2 className="mt-8 mb-2 text-sm font-semibold">내 상태</h2>
+      <MyStatus workId={Number(id)} />
+
       <h2 className="mt-8 mb-2 text-sm font-semibold">연재처</h2>
       {platforms.length === 0 ? (
         <p className="py-4 text-sm text-white/60">연재처 정보가 아직 없어요</p>
@@ -92,6 +96,22 @@ async function WorkDetail({ id }: { id: string }) {
       )}
     </>
   );
+}
+
+// 내 상태 기록 (S7). 로그인했으면 내 기록만 가져온다 (다른 사람 기록은 DB 권한으로 안 보임)
+async function MyStatus({ workId }: { workId: number }) {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return <StatusButtons workId={workId} loggedIn={false} current={null} />;
+
+  const { data: current } = await supabase
+    .from("reading_statuses")
+    .select("status, dropped_episode")
+    .eq("user_id", userId)
+    .eq("work_id", workId)
+    .maybeSingle();
+  return <StatusButtons workId={workId} loggedIn current={current} />;
 }
 
 // "카카오페이지 · 완결 · 120화" / "네이버 시리즈 · 연재 중 · 85화 · 최신화 3일 전"
