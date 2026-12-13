@@ -1,6 +1,7 @@
 import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 // 첫 화면: 작품 목록 + 제목 검색 (S3)
@@ -32,6 +33,8 @@ function escapeLike(text: string) {
 }
 
 async function WorkList({ q }: { q: string }) {
+  // 요청이 올 때마다 새로 그린다 (Supabase가 현재 시각을 쓰기 때문에 미리 만들어 둘 수 없음)
+  await connection();
   const supabase = await createClient();
   let query = supabase
     .from("works")
