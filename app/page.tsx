@@ -1,4 +1,5 @@
 import Form from "next/form";
+import { genreText, type WorkGenreRow } from "@/lib/genres";
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -23,7 +24,7 @@ type WorkRow = {
   id: number;
   title: string;
   kind: string;
-  genres: { name: string } | null;
+  work_genres: WorkGenreRow[];
   work_authors: { role: string; authors: { name: string } | null }[];
 };
 
@@ -38,7 +39,7 @@ async function WorkList({ q }: { q: string }) {
   const supabase = await createClient();
   let query = supabase
     .from("works")
-    .select("id, title, kind, genres(name), work_authors(role, authors(name))")
+    .select("id, title, kind, work_genres(position, genres(name)), work_authors(role, authors(name))")
     .order("title")
     .order("kind");
   if (q) query = query.ilike("title", `%${escapeLike(q)}%`);
@@ -73,7 +74,7 @@ async function WorkList({ q }: { q: string }) {
               <Link href={`/works/${work.id}`} className="block py-3">
                 <p className="font-medium">{work.title}</p>
                 <p className="mt-1 text-sm text-white/60">
-                  {work.kind} · {work.genres?.name ?? "장르 없음"} · {authorText(work.work_authors)}
+                  {work.kind} · {genreText(work.work_genres)} · {authorText(work.work_authors)}
                 </p>
               </Link>
             </li>

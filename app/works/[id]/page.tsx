@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { genreText, type WorkGenreRow } from "@/lib/genres";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -22,7 +23,7 @@ export default function WorkPage({ params }: PageProps<"/works/[id]">) {
 type WorkDetailRow = {
   title: string;
   kind: string;
-  genres: { name: string } | null;
+  work_genres: WorkGenreRow[];
   work_authors: { role: string; authors: { name: string } | null }[];
   work_platforms: {
     id: number;
@@ -43,7 +44,7 @@ async function WorkDetail({ id }: { id: string }) {
   const { data: work, error } = await supabase
     .from("works")
     .select(
-      `title, kind, genres(name), work_authors(role, authors(name)),
+      `title, kind, work_genres(position, genres(name)), work_authors(role, authors(name)),
        work_platforms(id, url, is_completed, total_episodes, latest_episode_date, platforms(name))`,
     )
     .eq("id", id)
@@ -68,7 +69,7 @@ async function WorkDetail({ id }: { id: string }) {
     <>
       <h1 className="mt-4 text-xl font-semibold">{work.title}</h1>
       <p className="mt-1 text-sm text-white/60">
-        {work.kind} · {work.genres?.name ?? "장르 없음"}
+        {work.kind} · {genreText(work.work_genres)}
       </p>
       <p className="mt-1 text-sm text-white/60">{authorText(work.work_authors)}</p>
 

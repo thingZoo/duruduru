@@ -107,7 +107,8 @@
 - **서버:** 작품 목록과 제목 검색 결과를 가져온다.
 - **DB:**
   - `genres`: `id`, `name`
-  - `works`: `id`, `title`, `kind`(웹툰 / 웹소설), `genre_id`, `created_at`
+  - `works`: `id`, `title`, `kind`(웹툰 / 웹소설), `created_at`
+  - `work_genres`: `work_id`, `genre_id`, `position` — 장르 여러 개, 적은 순서대로 (2026-12-15 추가, D-10)
   - `authors`: `id`, `name`
   - `work_authors`: `work_id`, `author_id`, `role`(글 / 그림 / 원작)
   - 시험용 작품 5개 정도를 대시보드에서 넣는다. (실제 50개를 고르는 건 구현 범위 밖)
@@ -483,7 +484,7 @@
 | 테이블 | 처음 만드는 슬라이스 | 누가 쓰나 | 누가 보나 |
 |---|---|---|---|
 | `profiles` | S2 | 본인 (`is_admin`은 대시보드만) | 누구나 (닉네임) |
-| `genres`, `works`, `authors`, `work_authors` | S3 | 대시보드 | 누구나 |
+| `genres`, `works`, `work_genres`, `authors`, `work_authors` | S3 | 대시보드 | 누구나 |
 | `platforms` | S4 또는 S5 | 대시보드 | 누구나 |
 | `work_platforms` | S5 | 대시보드, 운영자 화면(최신화·휴재 칸만, S17) | 누구나 (확인일·메모 제외) |
 | `work_requests` | S4 | 로그인한 사람 (넣기만) | 운영자 |
