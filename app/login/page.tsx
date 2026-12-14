@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { signInWithKakao } from "@/app/auth/actions";
 
@@ -17,6 +18,13 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           카카오로 시작하기
         </button>
       </form>
+      <p className="text-xs text-white/60">
+        카카오로 시작하면{" "}
+        <Link href="/privacy" className="underline">
+          개인정보 처리방침
+        </Link>
+        에 따라 정보를 처리해요.
+      </p>
     </main>
   );
 }

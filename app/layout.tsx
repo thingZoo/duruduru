@@ -37,6 +37,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </header>
         {children}
+        <footer className="mx-auto w-full max-w-md border-t border-white/10 px-4 py-4 text-xs text-white/50">
+          <Link href="/privacy" className="underline">
+            개인정보 처리방침
+          </Link>
+        </footer>
       </body>
     </html>
   );
