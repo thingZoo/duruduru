@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "나만의 MVP",
-  description: "허들링 클럽 MVP 스타터 템플릿",
+  title: "두루두루",
+  description: "웹툰·웹소설 취향 기록·공유",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
