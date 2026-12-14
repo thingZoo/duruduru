@@ -151,7 +151,7 @@
 - **서버:** 작품 하나와 그 작품의 작가·연재처별 정보를 가져온다. 오늘 날짜로 지난 날수를 계산한다.
 - **DB:**
   - `platforms`: `id`, `name` (S4에서 이미 만들었으면 그대로 쓴다)
-  - `work_platforms`: `id`, `work_id`, `platform_id`, `url`, `is_completed`, `total_episodes`, `serial_days`(연재 요일), `latest_episode_date`, `on_official_hiatus`, `hiatus_started_on`, `checked_on`, `admin_note`
+  - `work_platforms`: `id`, `work_id`, `platform_id`, `url`, `is_completed`, `total_episodes`, `serial_days`(연재 요일), `latest_episode_date`, `on_official_hiatus`, `hiatus_started_on`, `hiatus_ends_on`(휴재 종료일, 2026-12-15 추가), `checked_on`, `admin_note`
   - 연재 요일·휴재·확인일·메모 칸은 지금 만들어 두고 화면에서는 S6·S17에서 쓴다. `checked_on`과 `admin_note`는 독자에게 보이지 않는다.
 - **권한:**
   - 누구나(로그인 없이도) 볼 수 있다. 단 `checked_on`, `admin_note`는 화면에 내보내지 않는다.
