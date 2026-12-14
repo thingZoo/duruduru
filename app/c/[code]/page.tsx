@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { ReviewText } from "./spoiler-review";
+import { authorText } from "@/lib/authors";
 
 // 컬렉션 공유 페이지 (S14). 공개 컬렉션은 로그인 없이 누구나 본다 (지킬 것 3).
 // 비공개거나 없는 코드면 "볼 수 없는 컬렉션이에요". 주인이 열면 비공개여도 보인다.
@@ -164,13 +165,3 @@ function MakeMyOwn({ loggedIn }: { loggedIn: boolean }) {
 }
 
 // 작가 이름과 역할: "시험작가A(원작), 시험그림C(그림)"
-function authorText(rows: { role: string; authors: { name: string } | null }[]) {
-  const byName = new Map<string, string[]>();
-  for (const row of rows) {
-    const name = row.authors?.name;
-    if (!name) continue;
-    byName.set(name, [...(byName.get(name) ?? []), row.role]);
-  }
-  if (byName.size === 0) return "작가 정보 없음";
-  return [...byName].map(([name, roles]) => `${name}(${roles.join("·")})`).join(", ");
-}

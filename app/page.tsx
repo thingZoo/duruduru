@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { authorText } from "@/lib/authors";
 
 // 첫 화면: 작품 목록 + 제목 검색 (S3)
 // 로그인 없이도 볼 수 있다 (D-01).
@@ -86,13 +87,3 @@ async function WorkList({ q }: { q: string }) {
 }
 
 // 작가 이름과 역할을 한 줄로: "시험작가A(원작), 시험그림C(그림)"
-function authorText(rows: WorkRow["work_authors"]) {
-  const byName = new Map<string, string[]>();
-  for (const row of rows) {
-    const name = row.authors?.name;
-    if (!name) continue;
-    byName.set(name, [...(byName.get(name) ?? []), row.role]);
-  }
-  if (byName.size === 0) return "작가 정보 없음";
-  return [...byName].map(([name, roles]) => `${name}(${roles.join("·")})`).join(", ");
-}

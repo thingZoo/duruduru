@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ReviewForm } from "./review-form";
 import { StatusButtons } from "./status-buttons";
+import { authorText } from "@/lib/authors";
 
 // 작품 페이지: 작품 정보와 연재처별 완결 여부·총 회차·최신화 (S5)
 // 로그인 없이도 볼 수 있다 (D-01). 총 금액은 보여 주지 않는다 (D-11).
@@ -158,13 +159,3 @@ function daysBetween(from: string, to: string) {
 }
 
 // 작가 이름과 역할: "시험작가A(원작), 시험그림C(그림)"
-function authorText(rows: WorkDetailRow["work_authors"]) {
-  const byName = new Map<string, string[]>();
-  for (const row of rows) {
-    const name = row.authors?.name;
-    if (!name) continue;
-    byName.set(name, [...(byName.get(name) ?? []), row.role]);
-  }
-  if (byName.size === 0) return "작가 정보 없음";
-  return [...byName].map(([name, roles]) => `${name}(${roles.join("·")})`).join(", ");
-}
