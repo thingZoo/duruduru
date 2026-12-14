@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { CollectionTextForm } from "../../collection-text-form";
+import { ShareControls } from "./share-controls";
 import { DeleteCollectionButton, WorkCheckboxes } from "./work-checkboxes";
 
 // 컬렉션 고치기: 제목·소개, 작품 담기·빼기, 지우기 (S10). 주인만.
@@ -20,6 +21,7 @@ export default function EditCollectionPage({ params }: PageProps<"/me/collection
 
 type CollectionRow = {
   id: number;
+  short_code: string;
   owner_id: string;
   title: string;
   description: string | null;
@@ -39,7 +41,7 @@ async function EditCollection({ id }: { id: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, owner_id, title, description, is_public, collection_works(work_id, added_at, works(title, kind))",
+            "id, short_code, owner_id, title, description, is_public, collection_works(work_id, added_at, works(title, kind))",
           )
           .eq("id", id)
           .maybeSingle()
@@ -82,9 +84,18 @@ async function EditCollection({ id }: { id: string }) {
         description={collection.description ?? ""}
       />
 
+      <h2 className="mt-8 mb-2 text-sm font-semibold">공개·공유</h2>
+      <ShareControls
+        collectionId={collection.id}
+        shortCode={collection.short_code}
+        title={collection.title}
+        isPublic={collection.is_public}
+        workCount={added.length}
+      />
+
       <h2 className="mt-8 mb-2 text-sm font-semibold">담은 작품 ({added.length}개)</h2>
       {added.length === 0 ? (
-        <p className="text-sm text-white/60">작품을 1개 이상 담아야 공유할 수 있어요</p>
+        <p className="text-sm text-white/60">아직 담은 작품이 없어요</p>
       ) : (
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           {added.map((cw) => (

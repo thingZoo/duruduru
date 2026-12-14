@@ -115,3 +115,33 @@ export async function deleteCollection(collectionId: number) {
   if (error || !data?.length) return { error: "지우지 못했어요. 다시 시도해 주세요." };
   redirect("/me");
 }
+
+// 공개·비공개 바꾸기 (S13). 공개로 바꿀 때는 작품이 1개 이상이어야 한다.
+export async function setCollectionPublic(collectionId: number, isPublic: boolean) {
+  const { supabase, userId } = await requireUser();
+  if (isPublic) {
+    const { count } = await supabase
+      .from("collection_works")
+      .select("work_id", { count: "exact", head: true })
+      .eq("collection_id", collectionId);
+    if (!count) return { error: "작품을 1개 이상 담아야 공개할 수 있어요." };
+  }
+  const { data, error } = await supabase
+    .from("collections")
+    .update({ is_public: isPublic })
+    .eq("id", collectionId)
+    .eq("owner_id", userId)
+    .select("id");
+  if (error || !data?.length) return { error: "바꾸지 못했어요. 다시 시도해 주세요." };
+  refresh();
+  return { error: null };
+}
+
+// [공유]를 누를 때마다 남기는 기록 (지표 2, D-16). 실패해도 공유 자체는 막지 않는다.
+export async function recordShare(collectionId: number) {
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase
+    .from("share_events")
+    .insert({ user_id: userId, collection_id: collectionId });
+  if (error) console.error("공유 기록 실패:", error.message);
+}
