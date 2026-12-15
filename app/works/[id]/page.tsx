@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ReviewForm } from "./review-form";
 import { StatusButtons } from "./status-buttons";
 import { authorText } from "@/lib/authors";
+import { serialStatusText, todayInSeoul, type SerialInfo } from "@/lib/serial-status";
 
 // 작품 페이지: 작품 정보와 연재처별 완결 여부·총 회차·최신화 (S5)
 // 로그인 없이도 볼 수 있다 (D-01). 총 금액은 보여 주지 않는다 (D-11).
@@ -26,14 +27,12 @@ type WorkDetailRow = {
   kind: string;
   work_genres: WorkGenreRow[];
   work_authors: { role: string; authors: { name: string } | null }[];
-  work_platforms: {
+  work_platforms: (SerialInfo & {
     id: number;
     url: string;
-    is_completed: boolean;
     total_episodes: number | null;
-    latest_episode_date: string | null;
     platforms: { name: string } | null;
-  }[];
+  })[];
 };
 
 async function WorkDetail({ id }: { id: string }) {
@@ -46,7 +45,8 @@ async function WorkDetail({ id }: { id: string }) {
     .from("works")
     .select(
       `title, kind, work_genres(position, genres(name)), work_authors(role, authors(name)),
-       work_platforms(id, url, is_completed, total_episodes, latest_episode_date, platforms(name))`,
+       work_platforms(id, url, is_completed, total_episodes, latest_episode_date, serial_days,
+         on_official_hiatus, hiatus_started_on, hiatus_ends_on, platforms(name))`,
     )
     .eq("id", id)
     .maybeSingle()
@@ -136,26 +136,12 @@ async function MyReview({ workId }: { workId: number }) {
   return <ReviewForm workId={workId} loggedIn mine={mine} />;
 }
 
-// "카카오페이지 · 완결 · 120화" / "네이버 시리즈 · 연재 중 · 85화 · 최신화 3일 전"
+// "카카오페이지 · 완결 · 120화" / "네이버 시리즈 · 연재 중 · 85화 · 기다리는 중"
+// 최신화 표시는 연재 요일·휴재 기준으로 고른다 (S6, lib/serial-status.ts)
 function platformLine(p: WorkDetailRow["work_platforms"][number], today: string) {
   const parts = [p.platforms?.name ?? "연재처", p.is_completed ? "완결" : "연재 중"];
   if (p.total_episodes != null) parts.push(`${p.total_episodes}화`);
-  // 완결작은 최신화를 보여 주지 않는다 (D-12: 완결이면 "완결")
-  if (!p.is_completed && p.latest_episode_date) {
-    const days = daysBetween(p.latest_episode_date, today);
-    parts.push(days <= 0 ? "최신화 오늘" : `최신화 ${days}일 전`);
-  }
+  const status = serialStatusText(p, today);
+  if (status) parts.push(status);
   return parts.join(" · ");
 }
-
-// 서버가 어느 나라 시간으로 돌든 한국 날짜 기준 오늘 (YYYY-MM-DD)
-function todayInSeoul() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
-}
-
-// 날짜 두 개(YYYY-MM-DD) 사이의 날수
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
-}
-
-// 작가 이름과 역할: "시험작가A(원작), 시험그림C(그림)"
