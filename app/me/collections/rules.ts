@@ -19,3 +19,7 @@ export function checkCollectionText(title: string, description: string) {
   }
   return null;
 }
+
+// 컬렉션 키워드는 정해 둔 목록에서 최대 3개 (S12, D-06 가정)
+export const KEYWORD_MAX = 3;
+export const KEYWORD_LIMIT_MESSAGE = `${KEYWORD_MAX}개까지 고를 수 있어요`;

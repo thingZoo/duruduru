@@ -57,6 +57,7 @@ type CollectionRow = {
   owner_id: string;
   title: string;
   description: string | null;
+  collection_keywords: { keywords: { id: number; name: string } | null }[];
   collection_works: {
     work_id: number;
     added_at: string;
@@ -80,7 +81,7 @@ async function SharedCollection({ code }: { code: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, owner_id, title, description, collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
+            "id, owner_id, title, description, collection_keywords(keywords(id, name)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
           )
           .eq("short_code", code)
           .maybeSingle()
@@ -115,6 +116,10 @@ async function SharedCollection({ code }: { code: string }) {
       : Promise.resolve({ data: [] as { work_id: number; body: string; has_spoiler: boolean }[] }),
   ]);
   const reviewByWork = new Map((reviews ?? []).map((r) => [r.work_id, r]));
+  // 키워드 태그 (S12): 키워드 목록 순서대로
+  const tags = collection.collection_keywords
+    .flatMap((k) => (k.keywords ? [k.keywords] : []))
+    .sort((a, b) => a.id - b.id);
 
   return (
     <>
@@ -123,6 +128,15 @@ async function SharedCollection({ code }: { code: string }) {
         <p className="mt-1 text-sm text-white/80">{collection.description}</p>
       )}
       <p className="mt-1 text-sm text-white/60">{owner?.nickname ?? "알 수 없음"}의 컬렉션</p>
+      {tags.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label="키워드">
+          {tags.map((t) => (
+            <li key={t.id} className="rounded-full border border-point/60 px-2.5 py-0.5 text-xs text-point">
+              #{t.name}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {items.length === 0 ? (
         <p className="py-8 text-center text-sm text-white/60">아직 담긴 작품이 없어요</p>
@@ -164,4 +178,3 @@ function MakeMyOwn({ loggedIn }: { loggedIn: boolean }) {
   );
 }
 
-// 작가 이름과 역할: "시험작가A(원작), 시험그림C(그림)"

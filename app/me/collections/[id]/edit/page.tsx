@@ -4,10 +4,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { CollectionTextForm } from "../../collection-text-form";
+import { KeywordPicker } from "./keyword-picker";
 import { ShareControls } from "./share-controls";
 import { DeleteCollectionButton, WorkCheckboxes } from "./work-checkboxes";
 
-// 컬렉션 고치기: 제목·소개, 작품 담기·빼기, 지우기 (S10). 주인만.
+// 컬렉션 고치기: 제목·소개, 키워드(S12), 작품 담기·빼기, 지우기 (S10). 주인만.
 export default function EditCollectionPage({ params }: PageProps<"/me/collections/[id]/edit">) {
   return (
     <main className="mx-auto w-full max-w-md flex-1 p-6">
@@ -26,6 +27,7 @@ type CollectionRow = {
   title: string;
   description: string | null;
   is_public: boolean;
+  collection_keywords: { keyword_id: number }[];
   collection_works: { work_id: number; added_at: string; works: { title: string; kind: string } | null }[];
 };
 
@@ -41,7 +43,7 @@ async function EditCollection({ id }: { id: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, short_code, owner_id, title, description, is_public, collection_works(work_id, added_at, works(title, kind))",
+            "id, short_code, owner_id, title, description, is_public, collection_keywords(keyword_id), collection_works(work_id, added_at, works(title, kind))",
           )
           .eq("id", id)
           .maybeSingle()
@@ -62,11 +64,10 @@ async function EditCollection({ id }: { id: string }) {
   const added = [...collection.collection_works].sort((a, b) =>
     a.added_at.localeCompare(b.added_at),
   );
-  const { data: works } = await supabase
-    .from("works")
-    .select("id, title, kind")
-    .order("title")
-    .order("kind");
+  const [{ data: works }, { data: keywords }] = await Promise.all([
+    supabase.from("works").select("id, title, kind").order("title").order("kind"),
+    supabase.from("keywords").select("id, name").order("id"),
+  ]);
 
   return (
     <>
@@ -82,6 +83,13 @@ async function EditCollection({ id }: { id: string }) {
         collectionId={collection.id}
         title={collection.title}
         description={collection.description ?? ""}
+      />
+
+      <h2 className="mt-8 mb-2 text-sm font-semibold">키워드</h2>
+      <KeywordPicker
+        collectionId={collection.id}
+        keywords={keywords ?? []}
+        selectedIds={collection.collection_keywords.map((k) => k.keyword_id)}
       />
 
       <h2 className="mt-8 mb-2 text-sm font-semibold">공개·공유</h2>

@@ -4,7 +4,12 @@ import { randomInt } from "node:crypto";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { checkCollectionText, type CollectionFormState } from "./rules";
+import {
+  checkCollectionText,
+  KEYWORD_LIMIT_MESSAGE,
+  KEYWORD_MAX,
+  type CollectionFormState,
+} from "./rules";
 
 // 로그인한 사람 확인. 안 했으면 로그인 화면으로
 async function requireUser() {
@@ -169,6 +174,50 @@ export async function createCollectionWithWork(title: string, workId: number) {
     .from("collection_works")
     .insert({ collection_id: newId, work_id: workId });
   if (error) return { error: "컬렉션은 만들었지만 담지 못했어요. 다시 시도해 주세요." };
+  refresh();
+  return { error: null };
+}
+
+// [키워드 저장] (S12): 고른 키워드로 바꿔 저장한다. 3개를 넘으면 저장하지 않는다.
+export async function saveCollectionKeywords(collectionId: number, keywordIds: number[]) {
+  const ids = [...new Set(keywordIds)];
+  if (!ids.every((id) => Number.isInteger(id) && id > 0)) return { error: "잘못된 요청이에요." };
+  if (ids.length > KEYWORD_MAX) return { error: KEYWORD_LIMIT_MESSAGE };
+
+  const { supabase, userId } = await requireUser();
+  const { data: owned } = await supabase
+    .from("collections")
+    .select("id, collection_keywords(keyword_id)")
+    .eq("id", collectionId)
+    .eq("owner_id", userId)
+    .maybeSingle()
+    .overrideTypes<{ id: number; collection_keywords: { keyword_id: number }[] }, { merge: false }>();
+  if (!owned) return { error: "저장하지 못했어요. 다시 시도해 주세요." };
+
+  // 이번에 고르지 않은 키워드는 먼저 빼고, 새로 고른 키워드만 넣는다 (3개 제한에 걸리지 않게)
+  const current = owned.collection_keywords.map((k) => k.keyword_id);
+  const toRemove = current.filter((id) => !ids.includes(id));
+  const toAdd = ids.filter((id) => !current.includes(id));
+
+  if (toRemove.length) {
+    const { error } = await supabase
+      .from("collection_keywords")
+      .delete()
+      .eq("collection_id", collectionId)
+      .in("keyword_id", toRemove);
+    if (error) return { error: "저장하지 못했어요. 다시 시도해 주세요." };
+  }
+  if (toAdd.length) {
+    const { error } = await supabase
+      .from("collection_keywords")
+      .insert(toAdd.map((keyword_id) => ({ collection_id: collectionId, keyword_id })));
+    // 23514: DB의 3개 제한에 걸림 (예: 다른 창에서 먼저 저장함)
+    if (error) {
+      return {
+        error: error.code === "23514" ? KEYWORD_LIMIT_MESSAGE : "저장하지 못했어요. 다시 시도해 주세요.",
+      };
+    }
+  }
   refresh();
   return { error: null };
 }
