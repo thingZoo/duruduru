@@ -28,6 +28,30 @@ function readText(formData: FormData) {
   };
 }
 
+// 컬렉션 한 줄 만들기. 짧은 주소가 우연히 겹치면 새 코드로 다시 시도한다. 실패하면 null
+async function insertCollection(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  title: string,
+  description: string,
+) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data, error } = await supabase
+      .from("collections")
+      .insert({
+        owner_id: userId,
+        short_code: makeShortCode(),
+        title,
+        description: description || null,
+      })
+      .select("id")
+      .single();
+    if (data) return data.id as number;
+    if (error?.code !== "23505") break;
+  }
+  return null;
+}
+
 // [만들기]: 처음엔 비공개. 만들면 편집 화면으로 간다.
 export async function createCollection(
   _prev: CollectionFormState,
@@ -39,22 +63,7 @@ export async function createCollection(
 
   const { supabase, userId } = await requireUser();
 
-  // 짧은 주소가 우연히 겹치면 새 코드로 다시 시도한다
-  let newId: number | null = null;
-  for (let attempt = 0; attempt < 5 && newId === null; attempt++) {
-    const { data, error } = await supabase
-      .from("collections")
-      .insert({
-        owner_id: userId,
-        short_code: makeShortCode(),
-        title,
-        description: description || null,
-      })
-      .select("id")
-      .single();
-    if (data) newId = data.id;
-    else if (error?.code !== "23505") break;
-  }
+  const newId = await insertCollection(supabase, userId, title, description);
   if (newId === null) {
     return { error: "만들지 못했어요. 잠시 후 다시 시도해 주세요.", title, description };
   }
@@ -144,4 +153,22 @@ export async function recordShare(collectionId: number) {
     .from("share_events")
     .insert({ user_id: userId, collection_id: collectionId });
   if (error) console.error("공유 기록 실패:", error.message);
+}
+
+// 작품 페이지의 [만들고 담기] (S11): 비공개 컬렉션을 새로 만들고 그 작품을 바로 담는다
+export async function createCollectionWithWork(title: string, workId: number) {
+  const clean = title.trim();
+  const problem = checkCollectionText(clean, "");
+  if (problem) return { error: problem };
+
+  const { supabase, userId } = await requireUser();
+  const newId = await insertCollection(supabase, userId, clean, "");
+  if (newId === null) return { error: "만들지 못했어요. 잠시 후 다시 시도해 주세요." };
+
+  const { error } = await supabase
+    .from("collection_works")
+    .insert({ collection_id: newId, work_id: workId });
+  if (error) return { error: "컬렉션은 만들었지만 담지 못했어요. 다시 시도해 주세요." };
+  refresh();
+  return { error: null };
 }

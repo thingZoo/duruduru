@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ReviewForm } from "./review-form";
 import { StatusButtons } from "./status-buttons";
 import { StatusStats } from "./status-stats";
+import { CollectionPicker } from "./collection-picker";
 import { authorText } from "@/lib/authors";
 import { serialStatusText, todayInSeoul, type SerialInfo } from "@/lib/serial-status";
 
@@ -81,6 +82,9 @@ async function WorkDetail({ id }: { id: string }) {
       <h2 className="mt-8 mb-2 text-sm font-semibold">내 한 줄 평</h2>
       <MyReview workId={Number(id)} />
 
+      <h2 className="mt-8 mb-2 text-sm font-semibold">컬렉션</h2>
+      <MyCollections workId={Number(id)} />
+
       <h2 className="mt-8 mb-2 text-sm font-semibold">연재처</h2>
       {platforms.length === 0 ? (
         <p className="py-4 text-sm text-white/60">연재처 정보가 아직 없어요</p>
@@ -125,6 +129,28 @@ async function MyStatus({ workId }: { workId: number }) {
 }
 
 // 내 한 줄 평 (S9). 내 글만 가져온다. 다른 독자들의 한 줄 평 모음은 보여 주지 않는다 (D-15).
+// 내 컬렉션 목록과 이 작품이 담겼는지 (S11). 내 컬렉션만 가져온다 (주인 확인 + DB 권한)
+async function MyCollections({ workId }: { workId: number }) {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return <CollectionPicker workId={workId} loggedIn={false} collections={[]} />;
+
+  const { data } = await supabase
+    .from("collections")
+    .select("id, title, collection_works(work_id)")
+    .eq("owner_id", userId)
+    .eq("collection_works.work_id", workId)
+    .order("created_at", { ascending: false })
+    .overrideTypes<{ id: number; title: string; collection_works: { work_id: number }[] }[], { merge: false }>();
+  const collections = (data ?? []).map((c) => ({
+    id: c.id,
+    title: c.title,
+    hasWork: c.collection_works.length > 0,
+  }));
+  return <CollectionPicker workId={workId} loggedIn collections={collections} />;
+}
+
 async function MyReview({ workId }: { workId: number }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
