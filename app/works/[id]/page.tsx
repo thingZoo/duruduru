@@ -75,9 +75,6 @@ async function WorkDetail({ id }: { id: string }) {
       </p>
       <p className="mt-1 text-sm text-white/60">{authorText(work.work_authors)}</p>
 
-      <h2 className="mt-8 mb-2 text-sm font-semibold">독자들의 기록</h2>
-      <StatusStats workId={Number(id)} />
-
       <h2 className="mt-8 mb-2 text-sm font-semibold">내 상태</h2>
       <MyStatus workId={Number(id)} />
 
@@ -104,6 +101,9 @@ async function WorkDetail({ id }: { id: string }) {
           ))}
         </ul>
       )}
+
+      <h2 className="mt-8 mb-2 text-sm font-semibold">독자들의 기록</h2>
+      <StatusStats workId={Number(id)} />
     </>
   );
 }
