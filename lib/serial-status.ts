@@ -1,14 +1,17 @@
-// 연재 요일 기준 최신화 표시 (S6, D-12)
+// 연재 요일·휴재 기준 최신화 표시 (S6, D-12)
 // "휴재"·"중단"·"업데이트 멈춤" 같은 글자는 쓰지 않는다. 날짜만 보여 준다.
 //
-// | 상황                                   | 표시            |
-// |----------------------------------------|-----------------|
-// | 완결                                   | (없음: 줄에 "완결"이 이미 있음) |
-// | 공식 휴재 + 종료일이 오늘이거나 앞으로 | "D-5" / "D-day" |
-// | 공식 휴재 + 종료일 없음·이미 지남      | "D+14" (휴재 시작일부터) |
-// | 연재 요일을 2번 이상 놓침              | "D+15" (최신화 날짜부터) |
-// | 연재 요일을 1번 놓침                   | "기다리는 중"   |
-// | 예정대로 올라옴 (연재 요일이 없을 때도) | "최신화 3일 전" |
+// 위에서부터 차례로 맞는 것 하나를 고른다.
+// | 상황                                         | 표시   |
+// |----------------------------------------------|--------|
+// | 완결                                         | (없음: 줄에 "완결"이 이미 있음) |
+// | 최신화가 오늘이나 어제 올라옴                | "N"    |
+// | 공식 휴재 + 종료일이 앞으로                  | "D-5"  |
+// | 공식 휴재 + 종료일이 오늘 (아직 안 올라옴)   | "D-day" |
+// | 공식 휴재 + 종료일이 지남 (아직 안 올라옴)   | "D+2" (종료일부터) |
+// | 공식 휴재 + 종료일 없음                      | "D+22" (휴재 시작일부터) |
+// | 연재 요일을 2번 이상 놓침                    | "D+15" (최신화 날짜부터) |
+// | 그 밖 (예정대로 연재 중)                     | (없음) |
 
 export type SerialInfo = {
   is_completed: boolean;
@@ -44,26 +47,27 @@ function missedSerialDays(latest: string, today: string, serialDays: string[]) {
   return missed;
 }
 
-// 연재처 한 줄 끝에 붙일 문구. 보여 줄 게 없으면 null
+// 연재처 한 줄 끝에 붙일 표시. 보여 줄 게 없으면 null
 export function serialStatusText(p: SerialInfo, today: string): string | null {
   if (p.is_completed) return null;
 
+  // 업로드 시각은 없고 날짜만 있어서, 오늘·어제 올라온 것을 "새로 나옴"으로 본다 (최소 24시간 보임)
+  const since = p.latest_episode_date ? daysBetween(p.latest_episode_date, today) : null;
+  if (since != null && since >= 0 && since <= 1) return "N";
+
   if (p.on_official_hiatus) {
-    if (p.hiatus_ends_on && p.hiatus_ends_on >= today) {
+    if (p.hiatus_ends_on) {
       const left = daysBetween(today, p.hiatus_ends_on);
-      return left === 0 ? "D-day" : `D-${left}`;
+      if (left > 0) return `D-${left}`;
+      if (left === 0) return "D-day";
+      return `D+${-left}`;
     }
     const from = p.hiatus_started_on ?? p.latest_episode_date;
     return from ? `D+${Math.max(0, daysBetween(from, today))}` : null;
   }
 
-  if (!p.latest_episode_date) return null;
-  const since = daysBetween(p.latest_episode_date, today);
-
-  if (p.serial_days && p.serial_days.length > 0) {
-    const missed = missedSerialDays(p.latest_episode_date, today, p.serial_days);
-    if (missed >= 2) return `D+${since}`;
-    if (missed === 1) return "기다리는 중";
+  if (since != null && p.serial_days && p.serial_days.length > 0) {
+    if (missedSerialDays(p.latest_episode_date!, today, p.serial_days) >= 2) return `D+${since}`;
   }
-  return since <= 0 ? "최신화 오늘" : `최신화 ${since}일 전`;
+  return null;
 }

@@ -87,7 +87,7 @@ async function WorkDetail({ id }: { id: string }) {
         <ul className="divide-y divide-white/10">
           {platforms.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-              <span>{platformLine(p, today)}</span>
+              <PlatformLine p={p} today={today} />
               <a
                 href={p.url}
                 target="_blank"
@@ -136,12 +136,25 @@ async function MyReview({ workId }: { workId: number }) {
   return <ReviewForm workId={workId} loggedIn mine={mine} />;
 }
 
-// "카카오페이지 · 완결 · 120화" / "네이버 시리즈 · 연재 중 · 85화 · 기다리는 중"
+// "카카오페이지 · 완결 · 120화" / "네이버 시리즈 · 연재 중 · 85화 · D-5" / "… · 85화 [N]"
 // 최신화 표시는 연재 요일·휴재 기준으로 고른다 (S6, lib/serial-status.ts)
-function platformLine(p: WorkDetailRow["work_platforms"][number], today: string) {
+function PlatformLine({ p, today }: { p: WorkDetailRow["work_platforms"][number]; today: string }) {
   const parts = [p.platforms?.name ?? "연재처", p.is_completed ? "완결" : "연재 중"];
   if (p.total_episodes != null) parts.push(`${p.total_episodes}화`);
   const status = serialStatusText(p, today);
+  if (status === "N") {
+    return (
+      <span>
+        {parts.join(" · ")}{" "}
+        <span
+          aria-label="새 회차"
+          className="ml-1 rounded bg-point px-1.5 py-0.5 text-xs font-bold text-[#111111]"
+        >
+          N
+        </span>
+      </span>
+    );
+  }
   if (status) parts.push(status);
-  return parts.join(" · ");
+  return <span>{parts.join(" · ")}</span>;
 }
