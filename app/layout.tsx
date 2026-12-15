@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -18,6 +18,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "두루두루",
   description: "웹툰·웹소설 취향 기록·공유",
+  appleWebApp: { title: "두루두루" },
+};
+
+// 휴대폰 브라우저 위쪽 막대 색을 다크 배경과 맞춘다
+export const viewport: Viewport = {
+  themeColor: "#111111",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
