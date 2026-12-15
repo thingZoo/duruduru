@@ -33,9 +33,9 @@ export async function StatusStats({ workId }: { workId: number }) {
   }
 
   const bars = [
-    { label: "보고싶어요", n: data.want ?? 0 },
+    { label: "볼거에요", n: data.want ?? 0 },
     { label: "보는 중", n: data.reading ?? 0 },
-    { label: "완독", n: data.completed ?? 0 },
+    { label: "봤어요", n: data.completed ?? 0 },
     { label: "하차", n: data.dropped ?? 0 },
   ];
 

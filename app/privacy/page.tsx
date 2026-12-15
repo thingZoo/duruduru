@@ -34,7 +34,7 @@ export default function PrivacyPage() {
             />
             <Row item="서비스 닉네임 (직접 정함)" purpose="한 줄 평·컬렉션의 작성자 표시" />
             <Row
-              item="작품별 상태 기록(보고싶어요·보는 중·완독·하차 회차), 한 줄 평, 컬렉션"
+              item="작품별 상태 기록(볼거에요·보는 중·봤어요·하차 회차), 한 줄 평, 컬렉션"
               purpose="이용자가 남긴 기록을 저장하고 보여 주기"
             />
             <Row

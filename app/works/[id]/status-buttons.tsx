@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { saveReadingStatus } from "./actions";
-import { STATUSES, type StatusState } from "./statuses";
+import { STATUSES, statusLabel, type StatusState } from "./statuses";
 
 const buttonBase = "rounded border px-3 py-1.5 text-sm";
 const selected = "border-point bg-point font-medium text-[#111111]";
 const normal = "border-white/20";
 
 // 상태 버튼 4개 (S7)
-// [보고싶어요]·[보는 중]·[완독]: 누르면 바로 저장 / [하차]: 회차 칸(선택)과 [저장]이 나온다
+// [볼거에요]·[보는 중]·[봤어요]: 누르면 바로 저장 / [하차]: 회차 칸(선택)과 [저장]이 나온다
 export function StatusButtons({
   workId,
   loggedIn,
@@ -31,7 +31,7 @@ export function StatusButtons({
       <div className="flex flex-wrap gap-2">
         {STATUSES.map((s) => (
           <Link key={s} href="/login" className={`${buttonBase} ${normal}`}>
-            {s}
+            {statusLabel(s)}
           </Link>
         ))}
       </div>
@@ -42,7 +42,7 @@ export function StatusButtons({
     <div>
       <p className="mb-3 text-sm text-white/80">
         {current
-          ? `내 상태: ${current.status}${current.dropped_episode ? ` · ${current.dropped_episode}화` : ""}`
+          ? `내 상태: ${statusLabel(current.status)}${current.dropped_episode ? ` · ${current.dropped_episode}화` : ""}`
           : "아직 기록이 없어요"}
       </p>
 
@@ -57,7 +57,7 @@ export function StatusButtons({
               onClick={() => setDroppingOpen(false)}
               className={`${buttonBase} ${current?.status === s ? selected : normal}`}
             >
-              {s}
+              {statusLabel(s)}
             </button>
           </form>
         ))}
