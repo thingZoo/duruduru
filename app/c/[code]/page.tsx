@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { after, connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
+import { ReportButton } from "./report-button";
 import { ReviewText } from "./spoiler-review";
 import { authorText } from "@/lib/authors";
 
@@ -117,19 +118,39 @@ async function SharedCollection({ code }: { code: string }) {
     a.added_at.localeCompare(b.added_at),
   );
 
+  type ReviewRow = { id: number; work_id: number; body: string; has_spoiler: boolean };
   const [{ data: owner }, { data: reviews }] = await Promise.all([
     supabase.from("profiles").select("nickname").eq("id", collection.owner_id).maybeSingle(),
     // 주인이 쓴 한 줄 평 중 공개인 것만 (주인 본인이 봐도 비공개 글은 붙이지 않는다)
     items.length
       ? supabase
           .from("reviews")
-          .select("work_id, body, has_spoiler")
+          .select("id, work_id, body, has_spoiler")
           .eq("user_id", collection.owner_id)
           .eq("is_public", true)
           .in("work_id", items.map((i) => i.work_id))
-      : Promise.resolve({ data: [] as { work_id: number; body: string; has_spoiler: boolean }[] }),
+      : Promise.resolve({ data: [] as ReviewRow[] }),
   ]);
   const reviewByWork = new Map((reviews ?? []).map((r) => [r.work_id, r]));
+
+  // 스포 신고 (S16): 신고 2회 이상으로 가려진 글, 내가 이미 신고한 글
+  const reviewIds = (reviews ?? []).map((r) => r.id);
+  const [{ data: hidden }, { data: myReports }] = await Promise.all([
+    reviewIds.length
+      ? supabase.rpc("hidden_review_ids", { p_review_ids: reviewIds })
+      : Promise.resolve({ data: [] as number[] }),
+    reviewIds.length && viewerId
+      ? supabase
+          .from("spoiler_reports")
+          .select("review_id")
+          .eq("reporter_id", viewerId)
+          .in("review_id", reviewIds)
+      : Promise.resolve({ data: [] as { review_id: number }[] }),
+  ]);
+  const hiddenIds = new Set((hidden ?? []) as number[]);
+  const reportedIds = new Set((myReports ?? []).map((r) => r.review_id));
+  // 한 줄 평은 모두 컬렉션 주인의 글이다 → 주인이 보면 [스포 신고]를 보이지 않는다
+  const isAuthor = viewerId === collection.owner_id;
   // 키워드 태그 (S12): 키워드 목록 순서대로 (묶음 순서 → 넣은 순서)
   const tags = collection.collection_keywords
     .flatMap((k) => (k.keywords ? [k.keywords] : []))
@@ -168,7 +189,21 @@ async function SharedCollection({ code }: { code: string }) {
                     {item.works?.kind} · {authorText(item.works?.work_authors ?? [])}
                   </p>
                 </Link>
-                {review && <ReviewText body={review.body} hasSpoiler={review.has_spoiler} />}
+                {review && (
+                  <>
+                    <ReviewText
+                      body={review.body}
+                      hasSpoiler={review.has_spoiler || hiddenIds.has(review.id)}
+                    />
+                    {!isAuthor && (
+                      <ReportButton
+                        reviewId={review.id}
+                        loggedIn={viewerId !== null}
+                        reported={reportedIds.has(review.id)}
+                      />
+                    )}
+                  </>
+                )}
               </li>
             );
           })}
