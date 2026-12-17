@@ -57,7 +57,7 @@ type CollectionRow = {
   owner_id: string;
   title: string;
   description: string | null;
-  collection_keywords: { keywords: { id: number; name: string } | null }[];
+  collection_keywords: { keywords: { id: number; name: string; sort_order: number } | null }[];
   collection_works: {
     work_id: number;
     added_at: string;
@@ -81,7 +81,7 @@ async function SharedCollection({ code }: { code: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, owner_id, title, description, collection_keywords(keywords(id, name)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
+            "id, owner_id, title, description, collection_keywords(keywords(id, name, sort_order)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
           )
           .eq("short_code", code)
           .maybeSingle()
@@ -116,10 +116,10 @@ async function SharedCollection({ code }: { code: string }) {
       : Promise.resolve({ data: [] as { work_id: number; body: string; has_spoiler: boolean }[] }),
   ]);
   const reviewByWork = new Map((reviews ?? []).map((r) => [r.work_id, r]));
-  // 키워드 태그 (S12): 키워드 목록 순서대로
+  // 키워드 태그 (S12): 키워드 목록 순서대로 (묶음 순서 → 넣은 순서)
   const tags = collection.collection_keywords
     .flatMap((k) => (k.keywords ? [k.keywords] : []))
-    .sort((a, b) => a.id - b.id);
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
 
   return (
     <>

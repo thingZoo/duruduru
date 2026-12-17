@@ -66,7 +66,11 @@ async function EditCollection({ id }: { id: string }) {
   );
   const [{ data: works }, { data: keywords }] = await Promise.all([
     supabase.from("works").select("id, title, kind").order("title").order("kind"),
-    supabase.from("keywords").select("id, name").order("id"),
+    supabase
+      .from("keywords")
+      .select("id, name, category")
+      .order("sort_order")
+      .order("id"),
   ]);
 
   return (
