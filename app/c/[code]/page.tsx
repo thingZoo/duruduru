@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createPublicClient } from "@/lib/supabase/public";
 import { ReviewText } from "./spoiler-review";
@@ -9,6 +9,7 @@ import { authorText } from "@/lib/authors";
 
 // 컬렉션 공유 페이지 (S14). 공개 컬렉션은 로그인 없이 누구나 본다 (지킬 것 3).
 // 비공개거나 없는 코드면 "볼 수 없는 컬렉션이에요". 주인이 열면 비공개여도 보인다.
+// 공개 컬렉션이 열리면 방문 수를 하나 센다 (S15). 주인이 연 것·비공개·없는 코드는 세지 않는다.
 
 const CODE_PATTERN = /^[a-z0-9]{6}$/;
 
@@ -57,6 +58,7 @@ type CollectionRow = {
   owner_id: string;
   title: string;
   description: string | null;
+  is_public: boolean;
   collection_keywords: { keywords: { id: number; name: string; sort_order: number } | null }[];
   collection_works: {
     work_id: number;
@@ -81,7 +83,7 @@ async function SharedCollection({ code }: { code: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, owner_id, title, description, collection_keywords(keywords(id, name, sort_order)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
+            "id, owner_id, title, description, is_public, collection_keywords(keywords(id, name, sort_order)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
           )
           .eq("short_code", code)
           .maybeSingle()
@@ -97,6 +99,18 @@ async function SharedCollection({ code }: { code: string }) {
         <MakeMyOwn loggedIn={viewerId !== null} />
       </div>
     );
+  }
+
+  // 방문 기록 (S15): 화면을 다 보낸 뒤에 남겨서 페이지가 느려지지 않게 한다.
+  // 누가 열었는지는 넘기지 않는다 (로그인 정보 없는 연결로 컬렉션 번호만 보낸다).
+  if (collection.is_public && collection.owner_id !== viewerId) {
+    const collectionId = collection.id;
+    after(async () => {
+      const { error } = await createPublicClient().rpc("record_collection_visit", {
+        p_collection_id: collectionId,
+      });
+      if (error) console.error("방문 기록 실패:", error.message);
+    });
   }
 
   const items = [...collection.collection_works].sort((a, b) =>
