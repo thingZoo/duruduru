@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { authorText } from "@/lib/authors";
+import { RequestWork } from "./request-work";
 
-// 첫 화면: 작품 목록 + 제목 검색 (S3)
+// 첫 화면: 작품 목록 + 제목 검색 (S3). 검색 결과가 없으면 [작품 추가 요청] (S4)
 // 로그인 없이도 볼 수 있다 (D-01).
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -65,9 +66,16 @@ async function WorkList({ q }: { q: string }) {
       {error ? (
         <p role="alert" className="text-sm text-red-400">작품을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>
       ) : data.length === 0 ? (
-        <p className="py-8 text-center text-sm text-white/60">
-          {q ? "아직 없는 작품이에요" : "아직 등록된 작품이 없어요"}
-        </p>
+        <div className="py-8 text-center">
+          <p className="text-sm text-white/60">
+            {q ? "아직 없는 작품이에요" : "아직 등록된 작품이 없어요"}
+          </p>
+          {q && (
+            <div className="mt-4">
+              <RequestBox q={q} />
+            </div>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-white/10">
           {data.map((work) => (
@@ -86,4 +94,19 @@ async function WorkList({ q }: { q: string }) {
   );
 }
 
-// 작가 이름과 역할을 한 줄로: "시험작가A(원작), 시험그림C(그림)"
+// 요청 칸에 필요한 것: 로그인했는지, 연재처 목록 (검색 결과가 없을 때만 읽는다)
+async function RequestBox({ q }: { q: string }) {
+  const supabase = await createClient();
+  const [{ data: claims }, { data: platforms }] = await Promise.all([
+    supabase.auth.getClaims(),
+    supabase.from("platforms").select("id, name").order("name"),
+  ]);
+  return (
+    <RequestWork
+      key={q}
+      query={q}
+      loggedIn={Boolean(claims?.claims?.sub)}
+      platforms={platforms ?? []}
+    />
+  );
+}
