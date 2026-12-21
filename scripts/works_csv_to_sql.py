@@ -6,6 +6,8 @@
 - (예시)로 시작하는 줄은 건너뛴다.
 - 칸이 잘못되면 몇째 줄이 왜 틀렸는지 알려 주고 SQL을 만들지 않는다.
 - 만든 SQL은 여러 번 실행해도 같은 작품·연재처가 두 번 들어가지 않는다.
+- "표지 주소"(S23): 적은 줄의 연재처가 표지 출처가 된다. 한 작품에 한 줄만.
+  이미 있는 작품도 표지 칸만 채운다. 표지 주소가 빈 줄은 이미 있는 표지를 지우지 않는다.
 """
 
 import csv
@@ -17,7 +19,8 @@ COLUMNS = ["제목", "종류", "장르", "작가", "연재처", "링크", "완�
            "연재 요일", "최신화 날짜", "공식 휴재", "휴재 시작일", "확인한 날", "메모"]
 KINDS = {"웹툰", "웹소설"}
 ROLES = {"글", "그림", "원작"}
-OPTIONAL = ["휴재 종료일"]  # 예전 양식에는 없는 칸이라 없어도 된다
+OPTIONAL = ["휴재 종료일", "표지 주소"]  # 예전 양식에는 없는 칸이라 없어도 된다
+COVER_MAX = 500  # 표지 주소 최대 길이 (가정, DB와 같게)
 DAYS = ["월", "화", "수", "목", "금", "토", "일"]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 AUTHOR_RE = re.compile(r"^(.+?)\(([^()]+)\)$")
@@ -79,6 +82,7 @@ def main():
     works = {}        # (제목, 종류) -> {genre, authors}
     platforms = []    # 작품 × 연재처 줄
     seen_pairs = set()
+    covers = {}       # (제목, 종류) -> (연재처, 표지 주소, 줄 번호)
 
     for i, raw in enumerate(rows, start=2):  # 1째 줄은 칸 이름
         r = {k: (raw.get(k) or "").strip() for k in COLUMNS + OPTIONAL}
@@ -149,6 +153,18 @@ def main():
         else:
             works[key] = {"genres": genres, "authors": authors}
 
+        cover = r["표지 주소"]
+        if cover:
+            if not cover.startswith("https://") or any(c.isspace() for c in cover):
+                errors.append(f"{i}째 줄 [표지 주소]: https:// 로 시작하고 띄어쓰기가 없어야 해요")
+            elif len(cover) > COVER_MAX:
+                errors.append(f"{i}째 줄 [표지 주소]: {COVER_MAX}자까지 쓸 수 있어요 (지금: {len(cover)}자)")
+            key_c = (r["제목"], r["종류"])
+            if key_c in covers:
+                errors.append(f"{i}째 줄 [표지 주소]: 이 작품의 표지는 {covers[key_c][2]}째 줄에 이미 있어요. 한 줄에만 적어 주세요")
+            else:
+                covers[key_c] = (r["연재처"], cover, i)
+
         pair = (r["제목"], r["종류"], r["연재처"])
         if pair in seen_pairs:
             errors.append(f"{i}째 줄: 같은 작품·연재처 줄이 두 번 있어요 ({r['제목']}, {r['연재처']})")
@@ -174,7 +190,7 @@ def main():
     today_kst = "(now() at time zone 'Asia/Seoul')::date"
 
     out = []
-    out.append(f"-- 작품 정보 넣기 (scripts/works_csv_to_sql.py로 만듦). 작품 {len(works)}개, 연재처 줄 {len(platforms)}개")
+    out.append(f"-- 작품 정보 넣기 (scripts/works_csv_to_sql.py로 만듦). 작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개")
     out.append("-- Supabase 대시보드 > SQL Editor에 붙여 넣고 Run. 다시 실행해도 같은 것이 두 번 들어가지 않는다.")
     out.append("begin;")
     out.append("")
@@ -241,9 +257,19 @@ def main():
     out.append("join public.platforms p on p.name = x.platform")
     out.append("on conflict (work_id, platform_id) do nothing;")
     out.append("")
+    if covers:
+        out.append("-- 표지 (S23): 표지 주소를 적은 줄의 연재처가 표지 출처. 이미 있는 작품도 표지만 채운다")
+        out.append("update public.works w set cover_url = x.cover_url, cover_platform_id = p.id")
+        out.append("from (values")
+        out.append(",\n".join(f"  ({q(t)}, {q(k)}, {q(pf)}, {q(u)})" for (t, k), (pf, u, _) in covers.items()))
+        out.append(") as x(title, kind, platform, cover_url)")
+        out.append("join public.platforms p on p.name = x.platform")
+        out.append("where w.title = x.title and w.kind = x.kind")
+        out.append("  and (w.cover_url is distinct from x.cover_url or w.cover_platform_id is distinct from p.id);")
+        out.append("")
     out.append("commit;")
     print("\n".join(out))
-    print(f"작품 {len(works)}개, 연재처 줄 {len(platforms)}개를 SQL로 만들었어요.", file=sys.stderr)
+    print(f"작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개를 SQL로 만들었어요.", file=sys.stderr)
 
 
 if __name__ == "__main__":
