@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { authorText } from "@/lib/authors";
 import { RequestWork } from "./request-work";
+import { WorkCover } from "./work-cover";
 
 // 첫 화면: 작품 목록 + 제목 검색 (S3). 검색 결과가 없으면 [작품 추가 요청] (S4)
 // 로그인 없이도 볼 수 있다 (D-01).
@@ -26,6 +27,7 @@ type WorkRow = {
   id: number;
   title: string;
   kind: string;
+  cover_url: string | null;
   work_genres: WorkGenreRow[];
   work_authors: { role: string; authors: { name: string } | null }[];
 };
@@ -41,7 +43,7 @@ async function WorkList({ q }: { q: string }) {
   const supabase = await createClient();
   let query = supabase
     .from("works")
-    .select("id, title, kind, work_genres(position, genres(name)), work_authors(role, authors(name))")
+    .select("id, title, kind, cover_url, work_genres(position, genres(name)), work_authors(role, authors(name))")
     .order("title")
     .order("kind");
   if (q) query = query.ilike("title", `%${escapeLike(q)}%`);
@@ -80,11 +82,14 @@ async function WorkList({ q }: { q: string }) {
         <ul className="divide-y divide-white/10">
           {data.map((work) => (
             <li key={work.id}>
-              <Link href={`/works/${work.id}`} className="block py-3">
-                <p className="font-medium">{work.title}</p>
-                <p className="mt-1 text-sm text-white/60">
-                  {work.kind} · {genreText(work.work_genres)} · {authorText(work.work_authors)}
-                </p>
+              <Link href={`/works/${work.id}`} className="flex items-center gap-3 py-3">
+                <WorkCover url={work.cover_url} title={work.title} size="sm" />
+                <div className="min-w-0">
+                  <p className="font-medium">{work.title}</p>
+                  <p className="mt-1 text-sm text-white/60">
+                    {work.kind} · {genreText(work.work_genres)} · {authorText(work.work_authors)}
+                  </p>
+                </div>
               </Link>
             </li>
           ))}

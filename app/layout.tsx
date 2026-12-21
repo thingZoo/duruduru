@@ -43,7 +43,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </header>
         {children}
-        <footer className="mx-auto w-full max-w-md border-t border-white/10 px-4 py-4 text-xs text-white/50">
+        <footer className="mx-auto w-full max-w-md space-y-2 border-t border-white/10 px-4 py-4 text-xs text-white/50">
+          {/* 표지·줄거리는 연재처 것을 불러와 보여 준다 (D-10, S24·S26) */}
+          <p>
+            작품 정보·표지·줄거리의 권리는 각 권리자와 연재처에 있어요. 권리 침해 신고:{" "}
+            <a href="mailto:rimmix@naver.com" className="underline">
+              rimmix@naver.com
+            </a>
+          </p>
           <Link href="/privacy" className="underline">
             개인정보 처리방침
           </Link>

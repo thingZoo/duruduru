@@ -9,6 +9,7 @@ import { StatusButtons } from "./status-buttons";
 import { StatusStats } from "./status-stats";
 import { CollectionPicker } from "./collection-picker";
 import { Synopsis } from "./synopsis";
+import { WorkCover } from "../../work-cover";
 import { authorText } from "@/lib/authors";
 import { serialStatusText, todayInSeoul, type SerialInfo } from "@/lib/serial-status";
 
@@ -28,6 +29,8 @@ export default function WorkPage({ params }: PageProps<"/works/[id]">) {
 type WorkDetailRow = {
   title: string;
   kind: string;
+  cover_url: string | null;
+  cover_platform: { name: string } | null;
   synopsis: string | null;
   synopsis_platform: { name: string } | null;
   work_genres: WorkGenreRow[];
@@ -49,7 +52,7 @@ async function WorkDetail({ id }: { id: string }) {
   const { data: work, error } = await supabase
     .from("works")
     .select(
-      `title, kind, synopsis, synopsis_platform:platforms!synopsis_platform_id(name),
+      `title, kind, cover_url, cover_platform:platforms!cover_platform_id(name), synopsis, synopsis_platform:platforms!synopsis_platform_id(name),
        work_genres(position, genres(name)), work_authors(role, authors(name)),
        work_platforms(id, url, is_completed, total_episodes, latest_episode_date, serial_days,
          on_official_hiatus, hiatus_started_on, hiatus_ends_on, platforms(name))`,
@@ -74,6 +77,9 @@ async function WorkDetail({ id }: { id: string }) {
 
   return (
     <>
+      <div className="mt-4">
+        <WorkCover url={work.cover_url} title={work.title} size="lg" source={work.cover_platform?.name} />
+      </div>
       <h1 className="mt-4 text-xl font-semibold">{work.title}</h1>
       <p className="mt-1 text-sm text-white/60">
         {work.kind} · {genreText(work.work_genres)}
