@@ -7,7 +7,7 @@ import { ReviewForm } from "../works/[id]/review-form";
 import { statusLabel } from "../works/[id]/statuses";
 import { DeleteRecordButton } from "./delete-button";
 
-// 내 서재 (S10, S20). 로그인한 사람만.
+// 내 서재 (S10, S20, S21). 로그인한 사람만.
 // 탭 3개: [상태 기록] [한 줄 평] [컬렉션]. 주소는 /me?tab=status|reviews|collections
 const TABS = [
   { key: "status", label: "상태 기록" },
@@ -28,6 +28,9 @@ export default function MyPage({ searchParams }: PageProps<"/me">) {
           새 컬렉션
         </Link>
       </div>
+      <Suspense fallback={null}>
+        <MyNickname />
+      </Suspense>
       <Suspense fallback={<p className="text-sm text-white/60">불러오는 중…</p>}>
         {searchParams.then(({ tab }) => {
           const current: TabKey = TABS.some((t) => t.key === tab) ? (tab as TabKey) : "status";
@@ -55,6 +58,28 @@ export default function MyPage({ searchParams }: PageProps<"/me">) {
         })}
       </Suspense>
     </main>
+  );
+}
+
+// 내 닉네임 + [닉네임 바꾸기] (S21)
+async function MyNickname() {
+  await connection();
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return null;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("nickname")
+    .eq("id", userId)
+    .maybeSingle();
+  return (
+    <p className="mb-4 flex items-center gap-2 text-sm text-white/70">
+      닉네임: <span className="font-medium text-white">{profile?.nickname ?? "없음"}</span>
+      <Link href="/me/nickname" className="text-point underline">
+        닉네임 바꾸기
+      </Link>
+    </p>
   );
 }
 
