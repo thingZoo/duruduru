@@ -3,9 +3,20 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { ReviewForm } from "../works/[id]/review-form";
+import { statusLabel } from "../works/[id]/statuses";
+import { DeleteRecordButton } from "./delete-button";
 
-// 내 서재: 내 컬렉션 목록 + [새 컬렉션] (S10). 로그인한 사람만.
-export default function MyPage() {
+// 내 서재 (S10, S20). 로그인한 사람만.
+// 탭 3개: [상태 기록] [한 줄 평] [컬렉션]. 주소는 /me?tab=status|reviews|collections
+const TABS = [
+  { key: "status", label: "상태 기록" },
+  { key: "reviews", label: "한 줄 평" },
+  { key: "collections", label: "컬렉션" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+export default function MyPage({ searchParams }: PageProps<"/me">) {
   return (
     <main className="mx-auto w-full max-w-md flex-1 p-6">
       <div className="mb-4 flex items-center justify-between">
@@ -17,34 +28,153 @@ export default function MyPage() {
           새 컬렉션
         </Link>
       </div>
-      <h2 className="mb-2 text-sm font-semibold">내 컬렉션</h2>
       <Suspense fallback={<p className="text-sm text-white/60">불러오는 중…</p>}>
-        <MyCollections />
+        {searchParams.then(({ tab }) => {
+          const current: TabKey = TABS.some((t) => t.key === tab) ? (tab as TabKey) : "status";
+          return (
+            <>
+              <nav aria-label="내 서재 탭" className="mb-4 flex border-b border-white/10 text-sm">
+                {TABS.map((t) => (
+                  <Link
+                    key={t.key}
+                    href={t.key === "status" ? "/me" : `/me?tab=${t.key}`}
+                    aria-current={t.key === current ? "page" : undefined}
+                    className={`-mb-px flex-1 border-b-2 py-2 text-center ${
+                      t.key === current
+                        ? "border-point font-semibold text-point"
+                        : "border-transparent text-white/60"
+                    }`}
+                  >
+                    {t.label}
+                  </Link>
+                ))}
+              </nav>
+              <MyTab tab={current} />
+            </>
+          );
+        })}
       </Suspense>
     </main>
   );
 }
 
-type Row = {
-  id: number;
-  title: string;
-  is_public: boolean;
-  collection_works: { count: number }[];
-};
-
-async function MyCollections() {
+async function MyTab({ tab }: { tab: TabKey }) {
   await connection();
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;
   if (!userId) redirect("/login");
 
+  if (tab === "status") return <MyStatuses userId={userId} />;
+  if (tab === "reviews") return <MyReviews userId={userId} />;
+  return <MyCollections userId={userId} />;
+}
+
+type StatusRow = {
+  work_id: number;
+  status: string;
+  dropped_episode: number | null;
+  works: { title: string; kind: string } | null;
+};
+
+// [상태 기록]: 작품별 "하차 · 45화" + [지우기]. 고치기는 작품 페이지에서.
+async function MyStatuses({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("reading_statuses")
+    .select("work_id, status, dropped_episode, works(title, kind)")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .overrideTypes<StatusRow[], { merge: false }>();
+
+  if (error) return <p role="alert" className="text-sm text-red-400">상태 기록을 불러오지 못했어요.</p>;
+  if (data.length === 0) {
+    return <p className="py-6 text-center text-sm text-white/60">아직 상태 기록이 없어요</p>;
+  }
+  return (
+    <>
+      <p className="mb-2 text-xs text-white/50">작품을 누르면 작품 페이지에서 상태를 고칠 수 있어요.</p>
+      <ul className="divide-y divide-white/10">
+        {data.map((r) => (
+          <li key={r.work_id} className="flex items-center gap-3 py-3 text-sm">
+            <Link href={`/works/${r.work_id}`} className="min-w-0 flex-1">
+              <p className="font-medium">
+                {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
+              </p>
+              <p className="mt-1 text-white/70">
+                {statusLabel(r.status)}
+                {r.dropped_episode != null && ` · ${r.dropped_episode}화`}
+              </p>
+            </Link>
+            <DeleteRecordButton kind="status" workId={r.work_id} title={r.works?.title ?? ""} />
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+type ReviewRow = {
+  work_id: number;
+  body: string;
+  is_public: boolean;
+  has_spoiler: boolean;
+  works: { title: string; kind: string } | null;
+};
+
+// [한 줄 평]: 작품별 글·공개 여부·스포 표시 + [고치기] [지우기]
+async function MyReviews({ userId }: { userId: string }) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("reviews")
+    .select("work_id, body, is_public, has_spoiler, works(title, kind)")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .overrideTypes<ReviewRow[], { merge: false }>();
+
+  if (error) return <p role="alert" className="text-sm text-red-400">한 줄 평을 불러오지 못했어요.</p>;
+  if (data.length === 0) {
+    return <p className="py-6 text-center text-sm text-white/60">아직 한 줄 평이 없어요</p>;
+  }
+  return (
+    <ul className="divide-y divide-white/10">
+      {data.map((r) => (
+        <li key={r.work_id} className="py-4">
+          <div className="mb-2 flex items-start gap-3">
+            <Link href={`/works/${r.work_id}`} className="min-w-0 flex-1 text-sm font-medium">
+              {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
+            </Link>
+            <DeleteRecordButton kind="review" workId={r.work_id} title={r.works?.title ?? ""} />
+          </div>
+          {/* 작품 페이지와 같은 한 줄 평 칸: 글·공개 여부·스포 표시 + [고치기] */}
+          <ReviewForm
+            key={`${r.body}|${r.is_public}|${r.has_spoiler}`}
+            workId={r.work_id}
+            loggedIn
+            mine={{ body: r.body, is_public: r.is_public, has_spoiler: r.has_spoiler }}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type CollectionRow = {
+  id: number;
+  title: string;
+  is_public: boolean;
+  collection_works: { count: number }[];
+};
+
+// [컬렉션]: 내 컬렉션 목록 (S10)
+async function MyCollections({ userId }: { userId: string }) {
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("collections")
     .select("id, title, is_public, collection_works(count)")
     .eq("owner_id", userId)
     .order("created_at", { ascending: false })
-    .overrideTypes<Row[], { merge: false }>();
+    .overrideTypes<CollectionRow[], { merge: false }>();
 
   if (error) {
     return <p role="alert" className="text-sm text-red-400">컬렉션을 불러오지 못했어요.</p>;
