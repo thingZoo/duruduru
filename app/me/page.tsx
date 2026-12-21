@@ -5,9 +5,10 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ReviewForm } from "../works/[id]/review-form";
 import { statusLabel } from "../works/[id]/statuses";
+import { DeleteAccount } from "./delete-account";
 import { DeleteRecordButton } from "./delete-button";
 
-// 내 서재 (S10, S20, S21). 로그인한 사람만.
+// 내 서재 (S10, S20, S21, S22). 로그인한 사람만.
 // 탭 3개: [상태 기록] [한 줄 평] [컬렉션]. 주소는 /me?tab=status|reviews|collections
 const TABS = [
   { key: "status", label: "상태 기록" },
@@ -57,6 +58,9 @@ export default function MyPage({ searchParams }: PageProps<"/me">) {
           );
         })}
       </Suspense>
+      <div className="mt-12 border-t border-white/10 pt-6">
+        <DeleteAccount />
+      </div>
     </main>
   );
 }
