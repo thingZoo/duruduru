@@ -6,8 +6,12 @@
 - (예시)로 시작하는 줄은 건너뛴다.
 - 칸이 잘못되면 몇째 줄이 왜 틀렸는지 알려 주고 SQL을 만들지 않는다.
 - 만든 SQL은 여러 번 실행해도 같은 작품·연재처가 두 번 들어가지 않는다.
+- 이미 있는 연재처 줄은 CSV 값으로 고친다(2026-12-22). 단 CSV "확인한 날"이 DB 확인일보다
+  같거나 나중일 때만. 운영자가 화면(S17)에서 더 최근에 고친 값을 옛날 CSV가 덮지 않게 한다.
+  "메모"가 빈 줄은 있던 메모를 지우지 않는다.
 - "표지 주소"(S23): 적은 줄의 연재처가 표지 출처가 된다. 한 작품에 한 줄만.
   이미 있는 작품도 표지 칸만 채운다. 표지 주소가 빈 줄은 이미 있는 표지를 지우지 않는다.
+- "줄거리"(S26): 표지와 같다. 적은 줄의 연재처가 출처. 한 작품에 한 줄만. 빈 줄은 있던 줄거리를 지우지 않는다.
 """
 
 import csv
@@ -19,8 +23,10 @@ COLUMNS = ["제목", "종류", "장르", "작가", "연재처", "링크", "완�
            "연재 요일", "최신화 날짜", "공식 휴재", "휴재 시작일", "확인한 날", "메모"]
 KINDS = {"웹툰", "웹소설"}
 ROLES = {"글", "그림", "원작"}
-OPTIONAL = ["휴재 종료일", "표지 주소"]  # 예전 양식에는 없는 칸이라 없어도 된다
+OPTIONAL = ["휴재 종료일", "표지 주소", "줄거리"]  # 예전 양식에는 없는 칸이라 없어도 된다
+ALIASES = {"표지 주소": ["표지주소"]}  # 띄어쓰기만 다른 칸 이름도 받아 준다
 COVER_MAX = 500  # 표지 주소 최대 길이 (가정, DB와 같게)
+SYNOPSIS_MAX = 1000  # 줄거리 최대 글자 수 (가정, DB와 같게)
 DAYS = ["월", "화", "수", "목", "금", "토", "일"]
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 AUTHOR_RE = re.compile(r"^(.+?)\(([^()]+)\)$")
@@ -53,6 +59,23 @@ def yes_no(value, line, name, errors):
     return False
 
 
+def clean_synopsis(text):
+    """줄 끝 띄어쓰기를 없애고, 빈 줄이 여러 개 이어지면 하나로 줄인다."""
+    lines = [line.strip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    out = []
+    for line in lines:
+        if line or (out and out[-1]):
+            out.append(line)
+    return "\n".join(out).strip()
+
+
+def cell(raw, name):
+    for key in [name] + ALIASES.get(name, []):
+        if raw.get(key):
+            return raw[key]
+    return ""
+
+
 def check_date(value, line, name, errors):
     v = (value or "").strip()
     if not v:
@@ -83,9 +106,10 @@ def main():
     platforms = []    # 작품 × 연재처 줄
     seen_pairs = set()
     covers = {}       # (제목, 종류) -> (연재처, 표지 주소, 줄 번호)
+    synopses = {}     # (제목, 종류) -> (연재처, 줄거리, 줄 번호)
 
     for i, raw in enumerate(rows, start=2):  # 1째 줄은 칸 이름
-        r = {k: (raw.get(k) or "").strip() for k in COLUMNS + OPTIONAL}
+        r = {k: cell(raw, k).strip() for k in COLUMNS + OPTIONAL}
         if not any(r.values()) or r["제목"].startswith("(예시)"):
             continue
 
@@ -165,6 +189,16 @@ def main():
             else:
                 covers[key_c] = (r["연재처"], cover, i)
 
+        synopsis = clean_synopsis(r["줄거리"])
+        if synopsis:
+            if len(synopsis) > SYNOPSIS_MAX:
+                errors.append(f"{i}째 줄 [줄거리]: {SYNOPSIS_MAX}자까지 쓸 수 있어요 (지금: {len(synopsis)}자)")
+            key_s = (r["제목"], r["종류"])
+            if key_s in synopses:
+                errors.append(f"{i}째 줄 [줄거리]: 이 작품의 줄거리는 {synopses[key_s][2]}째 줄에 이미 있어요. 한 줄에만 적어 주세요")
+            else:
+                synopses[key_s] = (r["연재처"], synopsis, i)
+
         pair = (r["제목"], r["종류"], r["연재처"])
         if pair in seen_pairs:
             errors.append(f"{i}째 줄: 같은 작품·연재처 줄이 두 번 있어요 ({r['제목']}, {r['연재처']})")
@@ -190,8 +224,9 @@ def main():
     today_kst = "(now() at time zone 'Asia/Seoul')::date"
 
     out = []
-    out.append(f"-- 작품 정보 넣기 (scripts/works_csv_to_sql.py로 만듦). 작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개")
+    out.append(f"-- 작품 정보 넣기 (scripts/works_csv_to_sql.py로 만듦). 작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개, 줄거리 {len(synopses)}개")
     out.append("-- Supabase 대시보드 > SQL Editor에 붙여 넣고 Run. 다시 실행해도 같은 것이 두 번 들어가지 않는다.")
+    out.append("-- 이미 있는 연재처 줄은 CSV '확인한 날'이 DB 확인일보다 같거나 나중일 때만 CSV 값으로 고친다.")
     out.append("begin;")
     out.append("")
     out.append("insert into public.genres (name) values")
@@ -255,7 +290,13 @@ def main():
     out.append("       latest_episode_date, on_official_hiatus, hiatus_started_on, hiatus_ends_on, checked_on, admin_note)")
     out.append("join public.works w on w.title = x.title and w.kind = x.kind")
     out.append("join public.platforms p on p.name = x.platform")
-    out.append("on conflict (work_id, platform_id) do nothing;")
+    out.append("on conflict (work_id, platform_id) do update set")
+    out.append("  url = excluded.url, is_completed = excluded.is_completed, total_episodes = excluded.total_episodes,")
+    out.append("  serial_days = excluded.serial_days, latest_episode_date = excluded.latest_episode_date,")
+    out.append("  on_official_hiatus = excluded.on_official_hiatus, hiatus_started_on = excluded.hiatus_started_on,")
+    out.append("  hiatus_ends_on = excluded.hiatus_ends_on, checked_on = excluded.checked_on,")
+    out.append("  admin_note = coalesce(excluded.admin_note, public.work_platforms.admin_note)")
+    out.append("where public.work_platforms.checked_on is null or excluded.checked_on >= public.work_platforms.checked_on;")
     out.append("")
     if covers:
         out.append("-- 표지 (S23): 표지 주소를 적은 줄의 연재처가 표지 출처. 이미 있는 작품도 표지만 채운다")
@@ -267,9 +308,19 @@ def main():
         out.append("where w.title = x.title and w.kind = x.kind")
         out.append("  and (w.cover_url is distinct from x.cover_url or w.cover_platform_id is distinct from p.id);")
         out.append("")
+    if synopses:
+        out.append("-- 줄거리 (S26): 줄거리를 적은 줄의 연재처가 출처. 이미 있는 작품도 줄거리만 채운다")
+        out.append("update public.works w set synopsis = x.synopsis, synopsis_platform_id = p.id")
+        out.append("from (values")
+        out.append(",\n".join(f"  ({q(t)}, {q(k)}, {q(pf)}, {q(text)})" for (t, k), (pf, text, _) in synopses.items()))
+        out.append(") as x(title, kind, platform, synopsis)")
+        out.append("join public.platforms p on p.name = x.platform")
+        out.append("where w.title = x.title and w.kind = x.kind")
+        out.append("  and (w.synopsis is distinct from x.synopsis or w.synopsis_platform_id is distinct from p.id);")
+        out.append("")
     out.append("commit;")
     print("\n".join(out))
-    print(f"작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개를 SQL로 만들었어요.", file=sys.stderr)
+    print(f"작품 {len(works)}개, 연재처 줄 {len(platforms)}개, 표지 {len(covers)}개, 줄거리 {len(synopses)}개를 SQL로 만들었어요.", file=sys.stderr)
 
 
 if __name__ == "__main__":

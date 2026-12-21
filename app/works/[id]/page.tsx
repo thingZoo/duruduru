@@ -8,6 +8,7 @@ import { ReviewForm } from "./review-form";
 import { StatusButtons } from "./status-buttons";
 import { StatusStats } from "./status-stats";
 import { CollectionPicker } from "./collection-picker";
+import { Synopsis } from "./synopsis";
 import { authorText } from "@/lib/authors";
 import { serialStatusText, todayInSeoul, type SerialInfo } from "@/lib/serial-status";
 
@@ -27,6 +28,8 @@ export default function WorkPage({ params }: PageProps<"/works/[id]">) {
 type WorkDetailRow = {
   title: string;
   kind: string;
+  synopsis: string | null;
+  synopsis_platform: { name: string } | null;
   work_genres: WorkGenreRow[];
   work_authors: { role: string; authors: { name: string } | null }[];
   work_platforms: (SerialInfo & {
@@ -46,7 +49,8 @@ async function WorkDetail({ id }: { id: string }) {
   const { data: work, error } = await supabase
     .from("works")
     .select(
-      `title, kind, work_genres(position, genres(name)), work_authors(role, authors(name)),
+      `title, kind, synopsis, synopsis_platform:platforms!synopsis_platform_id(name),
+       work_genres(position, genres(name)), work_authors(role, authors(name)),
        work_platforms(id, url, is_completed, total_episodes, latest_episode_date, serial_days,
          on_official_hiatus, hiatus_started_on, hiatus_ends_on, platforms(name))`,
     )
@@ -75,6 +79,13 @@ async function WorkDetail({ id }: { id: string }) {
         {work.kind} · {genreText(work.work_genres)}
       </p>
       <p className="mt-1 text-sm text-white/60">{authorText(work.work_authors)}</p>
+
+      {work.synopsis && (
+        <>
+          <h2 className="mt-8 mb-2 text-sm font-semibold">줄거리</h2>
+          <Synopsis text={work.synopsis} source={work.synopsis_platform?.name ?? null} />
+        </>
+      )}
 
       <h2 className="mt-8 mb-2 text-sm font-semibold">내 상태</h2>
       <MyStatus workId={Number(id)} />
