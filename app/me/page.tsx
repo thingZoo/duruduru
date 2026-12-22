@@ -7,6 +7,7 @@ import { ReviewForm } from "../works/[id]/review-form";
 import { statusLabel } from "../works/[id]/statuses";
 import { DeleteAccount } from "./delete-account";
 import { DeleteRecordButton } from "./delete-button";
+import { WorkCover } from "../work-cover";
 
 // 내 서재 (S10, S20, S21, S22). 로그인한 사람만.
 // 탭 3개: [상태 기록] [한 줄 평] [컬렉션]. 주소는 /me?tab=status|reviews|collections
@@ -103,7 +104,7 @@ type StatusRow = {
   work_id: number;
   status: string;
   dropped_episode: number | null;
-  works: { title: string; kind: string } | null;
+  works: { title: string; kind: string; cover_url: string | null } | null;
 };
 
 // [상태 기록]: 작품별 "하차 · 45화" + [지우기]. 고치기는 작품 페이지에서.
@@ -111,7 +112,7 @@ async function MyStatuses({ userId }: { userId: string }) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("reading_statuses")
-    .select("work_id, status, dropped_episode, works(title, kind)")
+    .select("work_id, status, dropped_episode, works(title, kind, cover_url)")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .overrideTypes<StatusRow[], { merge: false }>();
@@ -126,14 +127,17 @@ async function MyStatuses({ userId }: { userId: string }) {
       <ul className="divide-y divide-white/10">
         {data.map((r) => (
           <li key={r.work_id} className="flex items-center gap-3 py-3 text-sm">
-            <Link href={`/works/${r.work_id}`} className="min-w-0 flex-1">
-              <p className="font-medium">
-                {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
-              </p>
-              <p className="mt-1 text-white/70">
-                {statusLabel(r.status)}
-                {r.dropped_episode != null && ` · ${r.dropped_episode}화`}
-              </p>
+            <Link href={`/works/${r.work_id}`} className="flex min-w-0 flex-1 items-center gap-3">
+              <WorkCover url={r.works?.cover_url ?? null} title={r.works?.title ?? ""} size="sm" />
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
+                </p>
+                <p className="mt-1 text-white/70">
+                  {statusLabel(r.status)}
+                  {r.dropped_episode != null && ` · ${r.dropped_episode}화`}
+                </p>
+              </div>
             </Link>
             <DeleteRecordButton kind="status" workId={r.work_id} title={r.works?.title ?? ""} />
           </li>
@@ -148,7 +152,7 @@ type ReviewRow = {
   body: string;
   is_public: boolean;
   has_spoiler: boolean;
-  works: { title: string; kind: string } | null;
+  works: { title: string; kind: string; cover_url: string | null } | null;
 };
 
 // [한 줄 평]: 작품별 글·공개 여부·스포 표시 + [고치기] [지우기]
@@ -156,7 +160,7 @@ async function MyReviews({ userId }: { userId: string }) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("reviews")
-    .select("work_id, body, is_public, has_spoiler, works(title, kind)")
+    .select("work_id, body, is_public, has_spoiler, works(title, kind, cover_url)")
     .eq("user_id", userId)
     .order("updated_at", { ascending: false })
     .overrideTypes<ReviewRow[], { merge: false }>();
@@ -169,9 +173,15 @@ async function MyReviews({ userId }: { userId: string }) {
     <ul className="divide-y divide-white/10">
       {data.map((r) => (
         <li key={r.work_id} className="py-4">
-          <div className="mb-2 flex items-start gap-3">
-            <Link href={`/works/${r.work_id}`} className="min-w-0 flex-1 text-sm font-medium">
-              {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
+          <div className="mb-2 flex items-center gap-3">
+            <Link
+              href={`/works/${r.work_id}`}
+              className="flex min-w-0 flex-1 items-center gap-3 text-sm font-medium"
+            >
+              <WorkCover url={r.works?.cover_url ?? null} title={r.works?.title ?? ""} size="sm" />
+              <span className="min-w-0">
+                {r.works?.title} <span className="text-white/50">({r.works?.kind})</span>
+              </span>
             </Link>
             <DeleteRecordButton kind="review" workId={r.work_id} title={r.works?.title ?? ""} />
           </div>
@@ -192,7 +202,11 @@ type CollectionRow = {
   id: number;
   title: string;
   is_public: boolean;
-  collection_works: { count: number }[];
+  collection_works: {
+    work_id: number;
+    added_at: string;
+    works: { title: string; cover_url: string | null } | null;
+  }[];
 };
 
 // [컬렉션]: 내 컬렉션 목록 (S10)
@@ -200,7 +214,7 @@ async function MyCollections({ userId }: { userId: string }) {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("collections")
-    .select("id, title, is_public, collection_works(count)")
+    .select("id, title, is_public, collection_works(work_id, added_at, works(title, cover_url))")
     .eq("owner_id", userId)
     .order("created_at", { ascending: false })
     .overrideTypes<CollectionRow[], { merge: false }>();
@@ -214,13 +228,30 @@ async function MyCollections({ userId }: { userId: string }) {
 
   return (
     <ul className="divide-y divide-white/10">
-      {data.map((c) => (
-        <li key={c.id}>
-          <Link href={`/me/collections/${c.id}/edit`} className="block py-3 text-sm">
-            {c.title} · 작품 {c.collection_works[0]?.count ?? 0}개 · {c.is_public ? "공개" : "비공개"}
-          </Link>
-        </li>
-      ))}
+      {data.map((c) => {
+        // 담은 순서대로 앞쪽 3개의 표지를 겹쳐 보여 준다 (S25)
+        const first = [...c.collection_works]
+          .sort((a, b) => a.added_at.localeCompare(b.added_at))
+          .slice(0, 3);
+        return (
+          <li key={c.id}>
+            <Link href={`/me/collections/${c.id}/edit`} className="flex items-center gap-3 py-3 text-sm">
+              {first.length > 0 && (
+                <div className="flex shrink-0" aria-hidden="true">
+                  {first.map((cw, i) => (
+                    <div key={cw.work_id} className={`rounded ring-2 ring-[#111111] ${i > 0 ? "-ml-4" : ""}`}>
+                      <WorkCover url={cw.works?.cover_url ?? null} title={cw.works?.title ?? ""} size="xs" />
+                    </div>
+                  ))}
+                </div>
+              )}
+              <span className="min-w-0">
+                {c.title} · 작품 {c.collection_works.length}개 · {c.is_public ? "공개" : "비공개"}
+              </span>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -7,6 +7,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { ReportButton } from "./report-button";
 import { ReviewText } from "./spoiler-review";
 import { authorText } from "@/lib/authors";
+import { WorkCover } from "../../work-cover";
 
 // 컬렉션 공유 페이지 (S14). 공개 컬렉션은 로그인 없이 누구나 본다 (지킬 것 3).
 // 비공개거나 없는 코드면 "볼 수 없는 컬렉션이에요". 주인이 열면 비공개여도 보인다.
@@ -67,6 +68,7 @@ type CollectionRow = {
     works: {
       title: string;
       kind: string;
+      cover_url: string | null;
       work_authors: { role: string; authors: { name: string } | null }[];
     } | null;
   }[];
@@ -84,7 +86,7 @@ async function SharedCollection({ code }: { code: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, owner_id, title, description, is_public, collection_keywords(keywords(id, name, sort_order)), collection_works(work_id, added_at, works(title, kind, work_authors(role, authors(name))))",
+            "id, owner_id, title, description, is_public, collection_keywords(keywords(id, name, sort_order)), collection_works(work_id, added_at, works(title, kind, cover_url, work_authors(role, authors(name))))",
           )
           .eq("short_code", code)
           .maybeSingle()
@@ -181,13 +183,16 @@ async function SharedCollection({ code }: { code: string }) {
             const review = reviewByWork.get(item.work_id);
             return (
               <li key={item.work_id} className="space-y-2 py-4">
-                <Link href={`/works/${item.work_id}`} className="block">
-                  <p className="font-medium">
-                    {index + 1}. {item.works?.title}
-                  </p>
-                  <p className="mt-1 text-sm text-white/60">
-                    {item.works?.kind} · {authorText(item.works?.work_authors ?? [])}
-                  </p>
+                <Link href={`/works/${item.work_id}`} className="flex items-center gap-3">
+                  <WorkCover url={item.works?.cover_url ?? null} title={item.works?.title ?? ""} size="sm" />
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {index + 1}. {item.works?.title}
+                    </p>
+                    <p className="mt-1 text-sm text-white/60">
+                      {item.works?.kind} · {authorText(item.works?.work_authors ?? [])}
+                    </p>
+                  </div>
                 </Link>
                 {review && (
                   <>

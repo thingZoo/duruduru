@@ -7,6 +7,7 @@ import { CollectionTextForm } from "../../collection-text-form";
 import { KeywordPicker } from "./keyword-picker";
 import { ShareControls } from "./share-controls";
 import { DeleteCollectionButton, WorkCheckboxes } from "./work-checkboxes";
+import { WorkCover } from "../../../../work-cover";
 
 // 컬렉션 고치기: 제목·소개, 키워드(S12), 작품 담기·빼기, 지우기 (S10). 주인만.
 export default function EditCollectionPage({ params }: PageProps<"/me/collections/[id]/edit">) {
@@ -28,7 +29,11 @@ type CollectionRow = {
   description: string | null;
   is_public: boolean;
   collection_keywords: { keyword_id: number }[];
-  collection_works: { work_id: number; added_at: string; works: { title: string; kind: string } | null }[];
+  collection_works: {
+    work_id: number;
+    added_at: string;
+    works: { title: string; kind: string; cover_url: string | null } | null;
+  }[];
 };
 
 async function EditCollection({ id }: { id: string }) {
@@ -43,7 +48,7 @@ async function EditCollection({ id }: { id: string }) {
         await supabase
           .from("collections")
           .select(
-            "id, short_code, owner_id, title, description, is_public, collection_keywords(keyword_id), collection_works(work_id, added_at, works(title, kind))",
+            "id, short_code, owner_id, title, description, is_public, collection_keywords(keyword_id), collection_works(work_id, added_at, works(title, kind, cover_url))",
           )
           .eq("id", id)
           .maybeSingle()
@@ -109,10 +114,13 @@ async function EditCollection({ id }: { id: string }) {
       {added.length === 0 ? (
         <p className="text-sm text-white/60">아직 담은 작품이 없어요</p>
       ) : (
-        <ol className="list-decimal space-y-1 pl-5 text-sm">
-          {added.map((cw) => (
-            <li key={cw.work_id}>
-              {cw.works?.title} <span className="text-white/50">({cw.works?.kind})</span>
+        <ol className="space-y-2 text-sm">
+          {added.map((cw, index) => (
+            <li key={cw.work_id} className="flex items-center gap-3">
+              <WorkCover url={cw.works?.cover_url ?? null} title={cw.works?.title ?? ""} size="sm" />
+              <span className="min-w-0">
+                {index + 1}. {cw.works?.title} <span className="text-white/50">({cw.works?.kind})</span>
+              </span>
             </li>
           ))}
         </ol>

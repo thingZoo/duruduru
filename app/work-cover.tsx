@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 // - referrerPolicy="no-referrer": 연재처가 다른 사이트에서 불러오는 것을 막지 않도록 어디서 왔는지 알리지 않는다 (가정).
 // - 표지가 없거나 안 불러와지면 회색 상자에 제목 첫 글자를 보여 준다 (가정, 모양은 디자인에서 정한다).
 const SIZES = {
+  xs: "w-8 text-xs", // 내 서재 [컬렉션] 탭에서 겹쳐 보이는 표지 (S25)
   sm: "w-12 text-base", // 검색 결과 줄
   lg: "w-40 text-4xl", // 작품 페이지 위쪽
 };
